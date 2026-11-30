@@ -5,32 +5,111 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>FretGrid — Minimal Fretboard Trainer</title>
 <style>
-  :root { --bg:#0c0c0c; --fg:#e6e6e6; --muted:#a8a8a8; --ok:#1b5e20; --bad:#7f1d1d; --hint:#2a2a2a; --wire:#6b6b6b; --cell:#151515; --focus:#2d2d2d; }
+  :root {
+    --bg:#0c0c0c; --fg:#e6e6e6; --muted:#a8a8a8;
+    --ok:#1b5e20; --bad:#7f1d1d; --focus:#2d2d2d;
+    --wood:#2a221a;
+    --fret-hi:#e4dfd4; --fret-mid:#b8b2a6; --fret-lo:#6e6a62;
+    --nut:#efebe0; --inlay:#c9b896; --quiz:#e6b84d;
+    --string:#9a9a9a;
+  }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
   .wrap { max-width: 980px; margin: 20px auto; padding: 0 12px; }
   header { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:8px; }
   .title { font-weight:700; }
-  .controls { display:flex; gap:8px; align-items:center; }
+  .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   select, button { background:#101010; color:var(--fg); border:1px solid #333; border-radius:8px; padding:6px 10px; cursor:pointer; }
   button:hover, select:hover { background:#171717; }
-  .board { border:1px solid #333; border-radius:12px; overflow:hidden; }
-  .grid { display:grid; grid-template-columns: 60px repeat(12, 1fr); }
-  .row { display: contents; }
-  .string-label { display:grid; place-items:center; height:44px; border-right:1px solid #2a2a2a; color:var(--muted); background:#0f0f0f; }
-  .cell { height:44px; display:grid; place-items:center; position:relative; background:var(--cell); border-left:1px solid #141414; outline:none; }
-  .cell .ans { position:absolute; right:6px; bottom:4px; font-weight:700; opacity:.9; font-size:12px; }
-  .cell .hint { position:absolute; left:6px; top:4px; color:var(--muted); font-size:12px; }
-  .cell.focused { background:var(--focus); box-shadow: inset 0 0 0 2px #3a3a3a; }
-  .cell.correct { background: rgba(27,94,32,.25); }
-  .cell.incorrect { background: rgba(127,29,29,.25); }
-  .wire { grid-column:1/-1; height:2px; background:var(--wire); align-self:center; }
+  button.active { background:#2a2418; border-color:var(--quiz); color:#f0d080; }
+  .board {
+    border:1px solid #333; border-radius:12px; overflow:hidden;
+    background: linear-gradient(180deg, #32281e 0%, var(--wood) 40%, #241c16 100%);
+  }
+  .grid {
+    display:grid;
+    grid-template-columns: 48px repeat(12, 1fr);
+  }
+  .fret-num, .fret-mark {
+    display:grid; place-items:center;
+    color:var(--muted); font-size:11px;
+    background:#120f0c; height:26px;
+  }
+  .fret-num { border-bottom:1px solid #2a241c; }
+  .fret-mark { border-top:1px solid #2a241c; height:22px; }
+  .string-label {
+    display:grid; place-items:center; height:48px;
+    color:var(--muted); background:#120f0c;
+    border-right:7px solid var(--nut);
+    box-shadow: 2px 0 0 #b8b29e;
+    font-weight:700;
+  }
+  .cell {
+    height:48px; display:grid; place-items:center;
+    position:relative; outline:none; cursor:pointer;
+    background: transparent;
+  }
+  .cell .string-line {
+    position:absolute; left:0; right:0; top:50%;
+    transform:translateY(-50%);
+    background: linear-gradient(to bottom, #cfcfcf, var(--string) 40%, #6a6a6a);
+    pointer-events:none; z-index:1;
+  }
+  .cell[data-s="0"] .string-line { height:1px; opacity:.75; }
+  .cell[data-s="1"] .string-line { height:1.5px; opacity:.8; }
+  .cell[data-s="2"] .string-line { height:2px; opacity:.85; }
+  .cell[data-s="3"] .string-line { height:2.5px; }
+  .cell[data-s="4"] .string-line { height:3px; }
+  .cell[data-s="5"] .string-line { height:3.5px; opacity:.95; }
+  .cell .fret-wire {
+    position:absolute; top:0; bottom:0; right:-1.5px;
+    width:3px; z-index:3; pointer-events:none;
+    background: linear-gradient(to right, var(--fret-lo), var(--fret-hi) 45%, var(--fret-mid) 70%, var(--fret-lo));
+    box-shadow: 1px 0 2px rgba(0,0,0,.45);
+  }
+  .cell[data-f="12"] .fret-wire { width:4px; }
+  .inlay {
+    position:absolute; left:50%; top:100%;
+    width:14px; height:14px; border-radius:50%;
+    transform:translate(-50%,-50%);
+    background: radial-gradient(circle at 32% 32%, #efe6d4, var(--inlay) 55%, #7a6a4e);
+    box-shadow: inset 0 0 0 1px rgba(40,30,16,.35), 0 0 0 1px rgba(0,0,0,.2);
+    opacity:.75; pointer-events:none; z-index:1;
+  }
+  .inlay.double { width:12px; height:12px; }
+  .fret-mark .dot {
+    width:7px; height:7px; border-radius:50%;
+    background: #8a7c64; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3);
+  }
+  .fret-mark.double { display:flex; align-items:center; justify-content:center; gap:5px; }
+  .cell .ans { position:absolute; right:7px; bottom:4px; font-weight:700; opacity:.95; font-size:12px; z-index:2; }
+  .cell .hint { position:absolute; left:6px; top:4px; color:var(--muted); font-size:12px; z-index:2; }
+  .cell.focused { background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 2px #4a4a4a; }
+  .cell.correct { background: rgba(27,94,32,.32); }
+  .cell.incorrect { background: rgba(127,29,29,.32); }
+  .cell.quiz-target {
+    background: rgba(230,184,77,.18);
+    box-shadow: inset 0 0 0 2px var(--quiz), 0 0 14px rgba(230,184,77,.28);
+    z-index:4;
+    animation: quiz-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes quiz-pulse {
+    0%, 100% { box-shadow: inset 0 0 0 2px var(--quiz), 0 0 10px rgba(230,184,77,.2); }
+    50% { box-shadow: inset 0 0 0 2px #f3d27a, 0 0 18px rgba(230,184,77,.45); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cell.quiz-target { animation: none; }
+  }
   .cmdbar { display:flex; align-items:center; gap:8px; margin-top:10px; padding:8px; border:1px solid #333; border-radius:10px; background:#101010; }
-  .cmdbar label { color:var(--muted); }
-  .cmdbar input { flex:1; background:#0c0c0c; color:var(--fg); border:1px solid #333; border-radius:8px; padding:8px 10px; }
+  .cmdbar label { color:var(--muted); white-space:nowrap; }
+  .cmdbar input { flex:1; background:#0c0c0c; color:var(--fg); border:1px solid #333; border-radius:8px; padding:8px 10px; min-width:0; }
   .legend { color:var(--muted); font-size:12px; margin-top:6px; }
+  .status { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .status.done { color:#9ad49a; }
   .pill { padding:2px 8px; border:1px solid #333; border-radius:999px; color:var(--muted); }
   footer { margin-top:12px; color:var(--muted); font-size:12px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .shake { animation: shake .12s linear; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
 </style>
 </head>
 <body>
@@ -43,6 +122,7 @@
         <option value="sharps" selected>Sharps</option>
         <option value="flats">Flats</option>
       </select>
+      <button id="quiz" title="Name random notes until the board is full">Quiz</button>
       <button id="reset">Reset</button>
     </div>
   </header>
@@ -50,20 +130,20 @@
   <div class="board"><div id="grid" class="grid"></div></div>
 
   <div class="cmdbar">
-    <label for="cmd">Note:</label>
+    <label for="cmd" id="cmdLabel">Note:</label>
     <input id="cmd" placeholder="Type C, C#, Db, Bb ... then press Enter" autocomplete="off" />
-    <span class="legend">Arrows move • Enter checks • H toggles hints</span>
+    <span id="status" class="status"></span>
   </div>
+  <div class="legend" id="legend">Arrows move • Enter checks • H toggles hints • Quiz fills empty cells at random</div>
 
   <footer>
-    <div>Enharmonics accepted (A# = Bb). Frets: 1–12 (no open strings).</div>
+    <div>Enharmonics accepted (A# = Bb). Frets: 1–12 (no open strings). Markers at 3, 5, 7, 9, 12.</div>
     <div><a href="https://ko-fi.com/rainmes" target="_blank" rel="noopener" style="color:#9ad;">Ko-fi</a></div>
   </footer>
 </div>
 
 <script>
 (function(){
-  // --- Music helpers ---
   const SHARPS = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
   const FLATS  = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
   const NAME_TO_INDEX = {
@@ -73,44 +153,77 @@
   const STR_OPEN = [4,11,7,2,9,4]; // E B G D A E (top → bottom)
   const STR_LABELS = ["E","B","G","D","A","E"];
   const FRET_COUNT = 12;
+  const TOTAL = 6 * FRET_COUNT;
+  const SINGLE_INLAYS = [3, 5, 7, 9];
+  const INLAY_STRING = 2; // G string — dots sit on the G/D boundary (neck center)
+  const DOUBLE_INLAY_STRINGS = [1, 3]; // B/G and D/A boundaries at fret 12
 
-  // --- State ---
-  let focus = { s:0, f:1 };      // current focused cell (0..5, 1..12)
+  let focus = { s:0, f:1 };
   let showHints = false;
   let hintMode = "sharps";
-  const attempts = loadAttempts(); // {"s-f": {answerIdx, correct}}
+  let quiz = false;
+  const attempts = loadAttempts();
 
   const grid = document.getElementById("grid");
+  const cmd = document.getElementById("cmd");
+  const quizBtn = document.getElementById("quiz");
+  const statusEl = document.getElementById("status");
+  const legendEl = document.getElementById("legend");
+
   buildGrid();
   paintAll();
+  updateChrome();
 
-  // Controls
   document.getElementById("toggleHints").addEventListener("click", ()=>{ showHints=!showHints; paintAll(); });
   document.getElementById("accMode").addEventListener("change", e=>{ hintMode=e.target.value; paintAll(); });
-  document.getElementById("reset").addEventListener("click", ()=>{ clearAttempts(); paintAll(); });
-  const cmd = document.getElementById("cmd");
+  document.getElementById("reset").addEventListener("click", ()=>{
+    clearAttempts();
+    if (quiz) pickQuizCell();
+    else focus = { s:0, f:1 };
+    paintAll();
+    updateChrome();
+  });
+  quizBtn.addEventListener("click", ()=>{
+    if (quiz) endQuiz("cancelled");
+    else startQuiz();
+  });
+
   cmd.addEventListener("keydown", (e)=>{
     if(e.key === "Enter"){
       const norm = normalize(cmd.value);
       cmd.value = "";
-      if(norm == null){ // small pulse
+      if(norm == null){
         grid.classList.add("shake"); setTimeout(()=>grid.classList.remove("shake"), 120);
         return;
       }
       const ansIdx = NAME_TO_INDEX[norm];
       grade(focus.s, focus.f, ansIdx);
-      moveNext(); // optional: auto-advance
+      if (quiz) advanceQuiz();
+      else moveNext();
     }
   });
 
-  // Keyboard navigation on page
   window.addEventListener("keydown", (e)=>{
     if (document.activeElement === cmd) {
-      if (e.key === "Escape") { cmd.blur(); return; }
-      return; // when typing note, don't move focus
+      if (e.key === "Escape") {
+        cmd.blur();
+        if (quiz) endQuiz("cancelled");
+        return;
+      }
+      return;
     }
+    if (e.key === "Escape" && quiz) { endQuiz("cancelled"); return; }
     if (e.key === "h" || e.key === "H") { showHints=!showHints; paintAll(); return; }
     if (e.key === "Enter") { cmd.focus(); return; }
+    if (quiz) {
+      const allowed = /^[A-Ga-g#b♯♭]$/;
+      if (allowed.test(e.key)) {
+        cmd.focus();
+        cmd.value = e.key;
+        requestAnimationFrame(()=> cmd.setSelectionRange(cmd.value.length, cmd.value.length));
+      }
+      return;
+    }
     if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","j","k","h","l"].includes(e.key)) {
       e.preventDefault();
       if (e.key==="ArrowLeft"||e.key==="h") focus.f = clamp(focus.f-1, 1, FRET_COUNT);
@@ -119,44 +232,75 @@
       if (e.key==="ArrowDown"||e.key==="j") focus.s = clamp(focus.s+1, 0, 5);
       paintAll();
     }
-    // Quick-type: if user presses letter outside input, send it to cmd
     const allowed = /^[A-Ga-g#b♯♭]$/;
     if (allowed.test(e.key)) {
       cmd.focus();
-      // start with the pressed key
       cmd.value = e.key;
-      // move caret to end
       requestAnimationFrame(()=> cmd.setSelectionRange(cmd.value.length, cmd.value.length));
     }
   });
 
-  // Click to focus a cell
   grid.addEventListener("click", (e)=>{
     const cell = e.target.closest(".cell");
     if(!cell) return;
+    if (quiz) { cmd.focus(); return; }
     focus.s = +cell.dataset.s;
     focus.f = +cell.dataset.f;
     paintAll();
     cmd.focus();
   });
 
-  // --- Functions ---
   function buildGrid(){
+    const corner = document.createElement("div");
+    corner.className = "fret-num";
+    grid.appendChild(corner);
+    for (let f=1; f<=FRET_COUNT; f++){
+      const n = document.createElement("div");
+      n.className = "fret-num";
+      n.textContent = String(f);
+      grid.appendChild(n);
+    }
+
     for(let s=0; s<6; s++){
-      const row = document.createElement("div"); row.className = "row"; grid.appendChild(row);
       const label = document.createElement("div");
-      label.className = "string-label"; label.textContent = STR_LABELS[s]; row.appendChild(label);
+      label.className = "string-label";
+      label.textContent = STR_LABELS[s];
+      grid.appendChild(label);
 
       for(let f=1; f<=FRET_COUNT; f++){
         const cell = document.createElement("div");
         cell.className = "cell";
         cell.dataset.s = s; cell.dataset.f = f;
-        cell.innerHTML = `<div class="hint"></div><div class="ans"></div>`;
-        row.appendChild(cell);
+        cell.innerHTML = `<div class="string-line"></div><div class="fret-wire"></div><div class="hint"></div><div class="ans"></div>`;
+        if (SINGLE_INLAYS.includes(f) && s === INLAY_STRING) {
+          const inlay = document.createElement("div");
+          inlay.className = "inlay";
+          inlay.setAttribute("aria-hidden", "true");
+          cell.appendChild(inlay);
+        }
+        if (f === 12 && DOUBLE_INLAY_STRINGS.includes(s)) {
+          const inlay = document.createElement("div");
+          inlay.className = "inlay double";
+          inlay.setAttribute("aria-hidden", "true");
+          cell.appendChild(inlay);
+        }
+        grid.appendChild(cell);
       }
-      const wire = document.createElement("div");
-      wire.className = "wire";
-      grid.appendChild(wire);
+    }
+
+    const markCorner = document.createElement("div");
+    markCorner.className = "fret-mark";
+    grid.appendChild(markCorner);
+    for (let f=1; f<=FRET_COUNT; f++){
+      const m = document.createElement("div");
+      m.className = "fret-mark";
+      if (SINGLE_INLAYS.includes(f)) {
+        m.innerHTML = `<span class="dot"></span>`;
+      } else if (f === 12) {
+        m.classList.add("double");
+        m.innerHTML = `<span class="dot"></span><span class="dot"></span>`;
+      }
+      grid.appendChild(m);
     }
   }
 
@@ -167,8 +311,50 @@
     return NAME_TO_INDEX.hasOwnProperty(s) ? s : null;
   }
   function idxToName(i, mode="sharps"){ i=((i%12)+12)%12; return mode==="flats" ? FLATS[i] : SHARPS[i]; }
+  function stringName(s){
+    if (s === 0) return "high E";
+    if (s === 5) return "low E";
+    return STR_LABELS[s];
+  }
   function key(s,f){ return `${s}-${f}`; }
   function expectedIdx(s,f){ return (STR_OPEN[s] + f) % 12; }
+
+  function emptyCells(){
+    const out = [];
+    for (let s=0; s<6; s++){
+      for (let f=1; f<=FRET_COUNT; f++){
+        if (!attempts[key(s,f)]) out.push({ s, f });
+      }
+    }
+    return out;
+  }
+  function filledCount(){ return Object.keys(attempts).length; }
+  function correctCount(){ return Object.values(attempts).filter(a => a.correct).length; }
+
+  function startQuiz(){
+    if (emptyCells().length === 0) clearAttempts();
+    quiz = true;
+    pickQuizCell();
+    paintAll();
+    updateChrome();
+    cmd.focus();
+  }
+  function pickQuizCell(){
+    const empty = emptyCells();
+    if (!empty.length) return false;
+    const next = empty[Math.floor(Math.random() * empty.length)];
+    focus.s = next.s; focus.f = next.f;
+    return true;
+  }
+  function advanceQuiz(){
+    if (!pickQuizCell()) endQuiz("complete");
+    else { paintAll(); updateChrome(); }
+  }
+  function endQuiz(reason){
+    quiz = false;
+    paintAll();
+    updateChrome(reason);
+  }
 
   function grade(s,f,ansIdx){
     const exp = expectedIdx(s,f);
@@ -178,7 +364,6 @@
     paintCell(s,f);
   }
   function moveNext(){
-    // simple: move right; wrap to next string; wrap around
     if (focus.f < FRET_COUNT) focus.f++;
     else { focus.f = 1; focus.s = (focus.s+1) % 6; }
     paintAll();
@@ -187,7 +372,8 @@
   function paintAll(){
     document.querySelectorAll(".cell").forEach(c=>{
       const s = +c.dataset.s, f = +c.dataset.f;
-      c.classList.toggle("focused", s===focus.s && f===focus.f);
+      c.classList.toggle("focused", !quiz && s===focus.s && f===focus.f);
+      c.classList.toggle("quiz-target", quiz && s===focus.s && f===focus.f);
       paintCell(s,f);
     });
   }
@@ -200,6 +386,30 @@
     if (attempts[k]) c.classList.add(attempts[k].correct ? "correct" : "incorrect");
     c.querySelector(".ans").textContent = attempts[k] ? idxToName(attempts[k].answerIdx,"sharps") : "";
     c.querySelector(".hint").textContent = showHints ? idxToName(exp, hintMode) : "";
+  }
+
+  function updateChrome(reason){
+    quizBtn.textContent = quiz ? "Cancel quiz" : "Quiz";
+    quizBtn.classList.toggle("active", quiz);
+    quizBtn.setAttribute("aria-pressed", quiz ? "true" : "false");
+    cmd.placeholder = quiz
+      ? `Name ${stringName(focus.s)} string, fret ${focus.f}`
+      : "Type C, C#, Db, Bb ... then press Enter";
+    legendEl.textContent = quiz
+      ? "Name the highlighted fret • Enter checks • Esc or Cancel quiz stops"
+      : "Arrows move • Enter checks • H toggles hints • Quiz fills empty cells at random";
+
+    statusEl.classList.remove("done");
+    if (quiz) {
+      statusEl.textContent = `${stringName(focus.s)} · fret ${focus.f} · ${filledCount()}/${TOTAL}`;
+    } else if (reason === "complete") {
+      statusEl.textContent = `Quiz complete — ${correctCount()}/${TOTAL} correct`;
+      statusEl.classList.add("done");
+    } else if (reason === "cancelled") {
+      statusEl.textContent = `Quiz stopped · ${filledCount()}/${TOTAL} filled`;
+    } else {
+      statusEl.textContent = filledCount() ? `${filledCount()}/${TOTAL} filled` : "";
+    }
   }
 
   function loadAttempts(){
