@@ -2,8 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#0c0c0c" />
+<meta name="color-scheme" content="dark" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="FretGrid" />
+<meta name="application-name" content="FretGrid" />
+<meta name="description" content="Minimal fretboard trainer: name notes, quiz the neck, and learn tabs." />
 <title>FretGrid — Minimal Fretboard Trainer</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180" />
 <style>
   :root {
     --bg:#0c0c0c; --fg:#e6e6e6; --muted:#a8a8a8;
@@ -14,21 +26,39 @@
     --string:#9a9a9a;
   }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
-  .wrap { max-width: 980px; margin: 20px auto; padding: 0 12px; }
+  html { background: var(--bg); }
+  body {
+    margin:0; background:var(--bg); color:var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: dark;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px 12px 24px; }
   header { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; }
   .title { font-weight:700; }
   .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  select, button { background:#101010; color:var(--fg); border:1px solid #333; border-radius:8px; padding:6px 10px; cursor:pointer; }
+  select, button { background:#101010; color:var(--fg); border:1px solid #333; border-radius:8px; padding:6px 10px; cursor:pointer; touch-action: manipulation; }
   button:hover, select:hover { background:#171717; }
   button.active { background:#2a2418; border-color:var(--quiz); color:#f0d080; }
-  #tabSong { display:none; min-width:160px; max-width:240px; }
-  body.tab-mode #tabSong { display:inline-block; }
+  #tabSong, #tabModeSwitch, #tabNav { display:none; }
+  #tabSong { min-width:180px; max-width:280px; }
+  body.tab-mode #tabSong, body.tab-mode #tabModeSwitch { display:inline-flex; }
+  body.tab-mode.tab-practice #tabNav { display:inline-flex; }
   body.tab-mode #accMode { display:none; }
   body.tab-mode .pill { display:none; }
+  .seg { gap:0; border:1px solid #333; border-radius:8px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; padding:6px 10px; }
+  .seg button + button { border-left:1px solid #333; }
   .board {
     border:1px solid #333; border-radius:12px; overflow:hidden;
     background: linear-gradient(180deg, #32281e 0%, var(--wood) 40%, #241c16 100%);
+    position: relative;
+  }
+  .tab-connect {
+    position:absolute; inset:0; width:100%; height:100%;
+    pointer-events:none; z-index:6; overflow:visible;
   }
   .grid {
     display:grid;
@@ -50,6 +80,7 @@
     height:48px; display:grid; place-items:center;
     position:relative; outline:none; cursor:pointer;
     background: transparent;
+    touch-action: manipulation;
   }
   .cell[data-f="0"] {
     background:#1a1510;
@@ -106,6 +137,15 @@
     box-shadow: inset 0 0 0 2px var(--quiz);
     z-index:4;
   }
+  .cell.tab-marked::before {
+    content:"";
+    position:absolute; left:50%; top:50%;
+    width:12px; height:12px; border-radius:50%;
+    transform:translate(-50%,-50%);
+    background: var(--quiz);
+    box-shadow: 0 0 0 2px rgba(12,12,12,.4);
+    z-index:5; pointer-events:none;
+  }
   .cell.tab-ghost {
     box-shadow: inset 0 0 0 2px rgba(230,184,77,.4);
   }
@@ -118,16 +158,51 @@
     background: rgba(27,94,32,.38);
     box-shadow: inset 0 0 0 2px #4caf50;
   }
+  .cell.tab-pulse {
+    animation: tab-note-pulse .5s ease-in-out 2;
+    z-index:7;
+  }
+  @keyframes tab-note-pulse {
+    0%, 100% { box-shadow: inset 0 0 0 2px var(--quiz), 0 0 8px rgba(230,184,77,.3); }
+    50% { box-shadow: inset 0 0 0 3px #ffe08a, 0 0 22px rgba(230,184,77,.75); background: rgba(230,184,77,.45); }
+  }
   @keyframes quiz-pulse {
     0%, 100% { box-shadow: inset 0 0 0 2px var(--quiz), 0 0 10px rgba(230,184,77,.2); }
     50% { box-shadow: inset 0 0 0 2px #f3d27a, 0 0 18px rgba(230,184,77,.45); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .cell.quiz-target { animation: none; }
+    .cell.quiz-target, .cell.tab-pulse { animation: none; }
   }
-  .cmdbar { display:flex; align-items:center; gap:8px; margin-top:10px; padding:8px; border:1px solid #333; border-radius:10px; background:#101010; }
+  .tab-sheet {
+    display:none;
+    margin-top:10px;
+    border:1px solid #333;
+    border-radius:10px;
+    background:#101010;
+    overflow-x:auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.tab-mode.tab-practice .tab-sheet { display:block; }
+  .tab-staff {
+    display:grid;
+    grid-auto-flow:column;
+    grid-template-rows: 22px repeat(6, 24px);
+    width:max-content;
+    min-width:100%;
+  }
+  .tab-lab, .tab-hd, .tab-nt {
+    display:grid; place-items:center;
+    font-size:11px; color:var(--muted);
+  }
+  .tab-lab { width:28px; font-weight:700; color:#cfcfcf; background:#0c0c0c; position:sticky; left:0; z-index:1; }
+  .tab-hd { width:32px; border-bottom:1px solid #222; }
+  .tab-nt { width:32px; border-bottom:1px solid #2a2a2a; }
+  .tab-hd.current, .tab-nt.current { background: rgba(230,184,77,.16); color: var(--quiz); font-weight:700; }
+  .tab-hd, .tab-nt { cursor:pointer; }
+  .tab-nt:hover { background: rgba(255,255,255,.04); }
+  .cmdbar { display:flex; align-items:center; gap:8px; margin-top:10px; padding:8px; border:1px solid #333; border-radius:10px; background:#101010; flex-wrap:wrap; }
   .cmdbar label { color:var(--muted); white-space:nowrap; }
-  .cmdbar input { flex:1; background:#0c0c0c; color:var(--fg); border:1px solid #333; border-radius:8px; padding:8px 10px; min-width:0; }
+  .cmdbar input { flex:1; background:#0c0c0c; color:var(--fg); border:1px solid #333; border-radius:8px; padding:8px 10px; min-width:0; font-size:16px; }
   body.tab-mode #cmd { display:none; }
   body.tab-mode #cmdLabel { display:none; }
   .legend { color:var(--muted); font-size:12px; margin-top:6px; }
@@ -154,6 +229,9 @@
   .congrats-title { font-size:28px; font-weight:700; color:#f0d080; margin-bottom:8px; }
   .congrats-sub { color:var(--muted); margin-bottom:18px; line-height:1.4; }
   .congrats-card button { margin:0 4px; }
+  @media (max-width: 640px) {
+    select, button { font-size:16px; }
+  }
 </style>
 </head>
 <body>
@@ -172,10 +250,25 @@
     </div>
   </header>
 
-  <div class="board"><div id="grid" class="grid"></div></div>
+  <div class="board">
+    <div id="grid" class="grid"></div>
+    <svg id="tabConnect" class="tab-connect" aria-hidden="true"></svg>
+  </div>
+
+  <div id="tabSheet" class="tab-sheet" aria-label="Full tab">
+    <div id="tabStaff" class="tab-staff"></div>
+  </div>
 
   <div class="cmdbar">
     <select id="tabSong" title="Song"></select>
+    <div id="tabModeSwitch" class="seg" role="group" aria-label="Tab mode">
+      <button type="button" id="tabPracticeBtn">Practice</button>
+      <button type="button" id="tabLearnBtn">Learn</button>
+    </div>
+    <div id="tabNav" class="seg" role="group" aria-label="Tab position">
+      <button type="button" id="tabPrev" title="Previous position">Prev</button>
+      <button type="button" id="tabNext" title="Next position">Next</button>
+    </div>
     <label for="cmd" id="cmdLabel">Note:</label>
     <input id="cmd" placeholder="Type C, C#, Db, Bb ... then press Enter" autocomplete="off" />
     <span id="status" class="status"></span>
@@ -209,6 +302,7 @@
   };
   const STR_OPEN = [4,11,7,2,9,4]; // E B G D A E (top → bottom)
   const STR_LABELS = ["E","B","G","D","A","E"];
+  const TAB_STRING_LABELS = ["e","B","G","D","A","E"];
   const FRET_COUNT = 12;
   const FRET_MIN = 0;
   const TOTAL = 6 * (FRET_COUNT - FRET_MIN + 1);
@@ -217,12 +311,14 @@
   const DOUBLE_INLAY_STRINGS = [1, 3];
   const TAB_API = window.FretGridTabs;
   const TAB_SONGS = TAB_API.catalog();
+  const NS = "http://www.w3.org/2000/svg";
 
   let focus = { s:0, f:1 };
   let showHints = false;
   let hintMode = "sharps";
   let quiz = false;
   let tab = false;
+  let tabPractice = true;
   let tabSong = TAB_SONGS[0];
   let tabIndex = 0;
   let tabSelected = new Set();
@@ -231,10 +327,15 @@
   const attempts = loadAttempts();
 
   const grid = document.getElementById("grid");
+  const board = document.querySelector(".board");
+  const tabConnect = document.getElementById("tabConnect");
+  const tabStaff = document.getElementById("tabStaff");
   const cmd = document.getElementById("cmd");
   const quizBtn = document.getElementById("quiz");
   const tabsBtn = document.getElementById("tabs");
   const tabSongSel = document.getElementById("tabSong");
+  const tabPracticeBtn = document.getElementById("tabPracticeBtn");
+  const tabLearnBtn = document.getElementById("tabLearnBtn");
   const statusEl = document.getElementById("status");
   const legendEl = document.getElementById("legend");
   const congratsEl = document.getElementById("congrats");
@@ -275,6 +376,10 @@
     tabSong = next;
     if (tab) restartTab();
   });
+  tabPracticeBtn.addEventListener("click", ()=> setTabPractice(true));
+  tabLearnBtn.addEventListener("click", ()=> setTabPractice(false));
+  document.getElementById("tabPrev").addEventListener("click", ()=> stepTab(-1));
+  document.getElementById("tabNext").addEventListener("click", ()=> stepTab(1));
   document.getElementById("congratsAgain").addEventListener("click", ()=>{
     hideCongrats();
     restartTab();
@@ -282,6 +387,12 @@
   document.getElementById("congratsClose").addEventListener("click", ()=>{
     hideCongrats();
     endTab();
+  });
+  tabStaff.addEventListener("click", (e)=>{
+    if (!tab || !tabPractice) return;
+    const cell = e.target.closest(".tab-hd, .tab-nt");
+    if (!cell) return;
+    goToTabIndex(+cell.dataset.i);
   });
 
   cmd.addEventListener("keydown", (e)=>{
@@ -310,6 +421,10 @@
     }
     if (tab) {
       if (e.key === "h" || e.key === "H") { showHints=!showHints; paintAll(); }
+      if (tabPractice && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        stepTab(e.key === "ArrowRight" ? 1 : -1);
+      }
       return;
     }
     if (document.activeElement === cmd) return;
@@ -350,6 +465,11 @@
     paintAll();
     cmd.focus();
   });
+
+  window.addEventListener("resize", () => { if (tab) drawTabConnect(); });
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => { if (tab) drawTabConnect(); }).observe(board);
+  }
 
   function buildGrid(){
     const corner = document.createElement("div");
@@ -462,6 +582,7 @@
   }
   function startTab(){
     tab = true;
+    tabPractice = true;
     document.body.classList.add("tab-mode");
     restartTab();
   }
@@ -471,6 +592,7 @@
     tabWrong = null;
     tabLocked = false;
     hideCongrats();
+    buildTabSheet();
     paintAll();
     updateChrome();
   }
@@ -479,8 +601,30 @@
     tabLocked = false;
     tabSelected = new Set();
     tabWrong = null;
-    document.body.classList.remove("tab-mode");
+    document.body.classList.remove("tab-mode", "tab-practice");
     hideCongrats();
+    clearTabConnect();
+    paintAll();
+    updateChrome();
+  }
+  function setTabPractice(on){
+    tabPractice = on;
+    tabSelected = new Set();
+    tabWrong = null;
+    tabLocked = false;
+    paintAll();
+    updateChrome();
+  }
+  function stepTab(dir){
+    if (!tab || !tabPractice || tabLocked) return;
+    goToTabIndex(tabIndex + dir);
+  }
+  function goToTabIndex(i){
+    const max = tabSong.positions.length - 1;
+    tabIndex = clamp(i, 0, max);
+    tabSelected = new Set();
+    tabWrong = null;
+    tabLocked = false;
     paintAll();
     updateChrome();
   }
@@ -490,7 +634,11 @@
     if (!expected) return;
     const k = key(s, f);
     const isWanted = expected.some(n => n.s === s && n.f === f);
-    if (!isWanted) { failTabPosition(s, f); return; }
+    if (!isWanted) {
+      if (tabPractice) failPracticeClick(s, f);
+      else failTabPosition(s, f);
+      return;
+    }
     if (tabSelected.has(k)) tabSelected.delete(k);
     else tabSelected.add(k);
     const complete = expected.every(n => tabSelected.has(key(n.s, n.f)))
@@ -501,7 +649,10 @@
   }
   function succeedTabPosition(){
     tabLocked = true;
-    document.querySelectorAll(".cell.tab-marked").forEach(c => c.classList.add("tab-done"));
+    document.querySelectorAll(".cell.tab-marked").forEach(c => {
+      c.classList.add("tab-done", "tab-pulse");
+    });
+    drawTabConnect();
     const next = tabIndex + 1;
     window.setTimeout(() => {
       if (!tab) return;
@@ -514,7 +665,22 @@
       tabLocked = false;
       paintAll();
       updateChrome();
-    }, 220);
+    }, 1000);
+  }
+  function failPracticeClick(s, f){
+    tabLocked = true;
+    tabWrong = { s, f };
+    paintAll();
+    statusEl.textContent = "Not in this position";
+    grid.classList.add("shake");
+    window.setTimeout(() => grid.classList.remove("shake"), 180);
+    window.setTimeout(() => {
+      if (!tab) return;
+      tabWrong = null;
+      tabLocked = false;
+      paintAll();
+      updateChrome();
+    }, 450);
   }
   function failTabPosition(s, f){
     tabLocked = true;
@@ -547,6 +713,89 @@
     canvas.hidden = true;
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function buildTabSheet(){
+    tabStaff.innerHTML = "";
+    const cols = TAB_API.sheetColumns(tabSong.positions);
+    for (let r = 0; r < 7; r++){
+      const lab = document.createElement("div");
+      lab.className = "tab-lab";
+      lab.textContent = r === 0 ? "" : TAB_STRING_LABELS[r - 1];
+      tabStaff.appendChild(lab);
+    }
+    cols.forEach((col, i) => {
+      const hd = document.createElement("div");
+      hd.className = "tab-hd";
+      hd.dataset.i = i;
+      hd.textContent = String(i + 1);
+      tabStaff.appendChild(hd);
+      for (let s = 0; s < 6; s++){
+        const nt = document.createElement("div");
+        nt.className = "tab-nt";
+        nt.dataset.i = i;
+        nt.textContent = col[s] == null ? "—" : String(col[s]);
+        tabStaff.appendChild(nt);
+      }
+    });
+    highlightTabSheet();
+  }
+  function highlightTabSheet(){
+    tabStaff.querySelectorAll(".tab-hd, .tab-nt").forEach((el) => {
+      el.classList.toggle("current", +el.dataset.i === tabIndex);
+    });
+    const cur = tabStaff.querySelector(`.tab-hd[data-i="${tabIndex}"]`);
+    if (cur) cur.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }
+
+  function cellCenter(s, f){
+    const c = document.querySelector(`.cell[data-s="${s}"][data-f="${f}"]`);
+    const cr = c.getBoundingClientRect();
+    const br = board.getBoundingClientRect();
+    return { x: cr.left + cr.width/2 - br.left, y: cr.top + cr.height/2 - br.top };
+  }
+  function clearTabConnect(){
+    while (tabConnect.firstChild) tabConnect.removeChild(tabConnect.firstChild);
+  }
+  function drawTabConnect(){
+    clearTabConnect();
+    if (!tab) return;
+    const w = board.clientWidth, h = board.clientHeight;
+    tabConnect.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    tabConnect.setAttribute("width", String(w));
+    tabConnect.setAttribute("height", String(h));
+    const expected = currentTabPosition() || [];
+    const marked = [];
+    tabSelected.forEach((k) => {
+      const parts = k.split("-");
+      marked.push({ s:+parts[0], f:+parts[1] });
+    });
+    if (tabPractice && expected.length >= 2) addConnectLine(expected, true);
+    if (marked.length >= 2) addConnectLine(marked, false);
+  }
+  function addConnectLine(notes, dashed){
+    const pts = notes.slice().sort((a,b) => a.s - b.s || a.f - b.f).map((n) => {
+      const p = cellCenter(n.s, n.f);
+      return p.x + "," + p.y;
+    });
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", pts.join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", dashed ? "rgba(230,184,77,.4)" : "#e6b84d");
+    line.setAttribute("stroke-width", dashed ? "2.5" : "3.2");
+    line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("stroke-linejoin", "round");
+    if (dashed) line.setAttribute("stroke-dasharray", "6 5");
+    tabConnect.appendChild(line);
+    notes.forEach((n) => {
+      const p = cellCenter(n.s, n.f);
+      const dot = document.createElementNS(NS, "circle");
+      dot.setAttribute("cx", p.x);
+      dot.setAttribute("cy", p.y);
+      dot.setAttribute("r", dashed ? "4" : "5");
+      dot.setAttribute("fill", dashed ? "rgba(230,184,77,.55)" : "#e6b84d");
+      tabConnect.appendChild(dot);
+    });
   }
 
   function burstConfetti(){
@@ -605,17 +854,25 @@
   function paintAll(){
     const expected = tab ? currentTabPosition() : null;
     const expectedKeys = expected ? new Set(expected.map(n => key(n.s, n.f))) : null;
+    const ghostOn = tab && (showHints || tabPractice);
     document.querySelectorAll(".cell").forEach(c=>{
       const s = +c.dataset.s, f = +c.dataset.f;
       const k = key(s,f);
       c.classList.toggle("focused", !quiz && !tab && s===focus.s && f===focus.f);
       c.classList.toggle("quiz-target", quiz && s===focus.s && f===focus.f);
       c.classList.toggle("tab-marked", tab && tabSelected.has(k));
-      c.classList.toggle("tab-ghost", tab && showHints && expectedKeys && expectedKeys.has(k) && !tabSelected.has(k));
+      c.classList.toggle("tab-ghost", ghostOn && expectedKeys && expectedKeys.has(k) && !tabSelected.has(k));
       c.classList.toggle("tab-wrong", tab && tabWrong && tabWrong.s===s && tabWrong.f===f);
       c.classList.toggle("tab-done", false);
+      c.classList.toggle("tab-pulse", false);
       paintCell(s,f);
     });
+    if (tab) {
+      highlightTabSheet();
+      drawTabConnect();
+    } else {
+      clearTabConnect();
+    }
   }
 
   function paintCell(s,f){
@@ -635,12 +892,15 @@
 
   function updateChrome(reason){
     document.body.classList.toggle("tab-mode", tab);
+    document.body.classList.toggle("tab-practice", tab && tabPractice);
     quizBtn.textContent = quiz ? "Cancel quiz" : "Quiz";
     quizBtn.classList.toggle("active", quiz);
     quizBtn.setAttribute("aria-pressed", quiz ? "true" : "false");
     tabsBtn.textContent = tab ? "Cancel tab" : "Tabs";
     tabsBtn.classList.toggle("active", tab);
     tabsBtn.setAttribute("aria-pressed", tab ? "true" : "false");
+    tabPracticeBtn.classList.toggle("active", tab && tabPractice);
+    tabLearnBtn.classList.toggle("active", tab && !tabPractice);
 
     cmd.placeholder = quiz
       ? `Name ${stringName(focus.s)} string, fret ${focus.f === 0 ? "open" : focus.f}`
@@ -652,10 +912,13 @@
       const n = pos ? pos.length : 0;
       const total = tabSong.positions.length;
       const noun = n === 1 ? "note" : "notes";
-      statusEl.textContent = `${tabSong.title} · ${Math.min(tabIndex+1, total)}/${total} · ${n} ${noun}`;
-      legendEl.textContent = showHints
-        ? "Ghosted cells are this position • a wrong click restarts the tab"
-        : "Click the fret(s) for this position • a wrong click restarts the tab • H ghosts the shape";
+      const mode = tabPractice ? "Practice" : "Learn";
+      statusEl.textContent = `${mode} · ${Math.min(tabIndex+1, total)}/${total} · ${n} ${noun}`;
+      legendEl.textContent = tabPractice
+        ? "Full tab below • click the shape • Prev/Next to inspect • wrong notes stay on this position"
+        : (showHints
+          ? "Ghosted cells are this position • a wrong click restarts the tab"
+          : "Click the fret(s) for this position • a wrong click restarts the tab • H ghosts the shape");
     } else if (quiz) {
       legendEl.textContent = "Name the highlighted fret • Enter checks • Esc or Cancel quiz stops";
       statusEl.textContent = `${stringName(focus.s)} · ${focus.f === 0 ? "open" : "fret "+focus.f} · ${filledCount()}/${TOTAL}`;
@@ -686,6 +949,12 @@
   function clearAttempts(){
     for (const k in attempts) delete attempts[k];
     saveAttempts();
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+    });
   }
 })();
 </script>

@@ -131,6 +131,15 @@
     return notes.map((n) => STRING_LETTER[n.s] + n.f).join(" ");
   }
 
+  // One column per position: fret number or null for each string (0 = high E).
+  function sheetColumns(positions) {
+    return positions.map((notes) => {
+      const col = [null, null, null, null, null, null];
+      for (const n of notes) col[n.s] = n.f;
+      return col;
+    });
+  }
+
   function samePosition(a, b) {
     if (a.length !== b.length) return false;
     const keys = new Set(a.map(noteKey));
@@ -204,6 +213,7 @@
     parseToken,
     noteKey,
     formatPosition,
+    sheetColumns,
     samePosition,
     compileSong,
     catalog,
